@@ -1,0 +1,141 @@
+#include <WiFi.h>
+#include <Firebase_ESP_Client.h>
+#include "addons/TokenHelper.h"
+#include <HX711.h>
+#include <ESP32Servo.h>
+
+// ---- Pins ----
+#define DT_PIN 4
+#define SCK_PIN 5
+#define SERVO_PIN 18
+
+// ---- WiFi ----
+const char* ssid = "Prachis OnePlus Nord 5";
+const char* password = "PRACHI324";
+
+// ---- Firebase ----
+#define API_KEY "AIzaSyCip-G2Z5-iIv6TUDrWBdB3KuA_EllgU0U"
+#define DATABASE_URL "https://iv-monitoring-system-8b93c-default-rtdb.firebaseio.com"
+#define USER_EMAIL "mandlikprachi99@gmail.com"
+#define USER_PASSWORD "MangeshMandlik"
+
+FirebaseData fbdo;
+FirebaseAuth auth;
+FirebaseConfig config;
+
+// ---- Load cell + servo (Bed 1 - REAL) ----
+Servo myServo;
+HX711 scale;
+float calibrationFactor = 186;
+float thresholdWeight = 10.0; // grams
+
+// ---- Simulated beds 2-4 ----
+float bed2 = 45.0, bed3 = 15.0, bed4 = 80.0;
+unsigned long lastSim = 0;
+
+void setup() {
+  Serial.begin(115200);
+  delay(1000);
+
+  // ---- STEP 1: WiFi first ----
+  Serial.println("Connecting to hotspot: " + String(ssid));
+  WiFi.begin(ssid, password);
+
+  int attempts = 0;
+  while (WiFi.status() != WL_CONNECTED && attempts < 40) {
+    delay(500);
+    Serial.print(".");
+    attempts++;
+  }
+
+  if (WiFi.status() == WL_CONNECTED) {
+    Serial.println("\n✅ WiFi connected!");
+    Serial.println(WiFi.localIP());
+  } else {
+    Serial.println("\n❌ WiFi FAILED. Status code: " + String(WiFi.status()));
+    return;
+  }
+
+  // ---- STEP 2: Firebase setup ----
+  config.api_key = API_KEY;
+  config.database_url = DATABASE_URL;
+  auth.user.email = USER_EMAIL;
+  auth.user.password = USER_PASSWORD;
+  config.token_status_callback = tokenStatusCallback;
+
+  Firebase.begin(&config, &auth);
+  Firebase.reconnectWiFi(true);
+  Serial.println("Firebase starting...");
+
+  // ---- STEP 3: Load cell + servo setup ----
+  scale.begin(DT_PIN, SCK_PIN);
+  scale.set_scale(calibrationFactor);
+
+  myServo.attach(SERVO_PIN);
+  myServo.write(0);
+
+  Serial.println("Remove all weight from scale...");
+  delay(3000);
+  scale.tare();
+  Serial.println("Tare done!");
+  Serial.println("----------------------");
+}
+
+String getStatus(float weight) {
+  return (weight < thresholdWeight) ? "LOW" : "NORMAL";
+}
+
+void updateSimulatedBeds() {
+  if (millis() - lastSim > 4000) {
+    bed2 = max(bed2 - 0.3f, 0.0f);
+    bed3 = max(bed3 - 0.8f, 0.0f);
+    bed4 = max(bed4 - 0.1f, 0.0f);
+    lastSim = millis();
+
+    Firebase.RTDB.setFloat(&fbdo, "/beds/bed2/weight", bed2);
+    Firebase.RTDB.setString(&fbdo, "/beds/bed2/status", getStatus(bed2));
+
+    Firebase.RTDB.setFloat(&fbdo, "/beds/bed3/weight", bed3);
+    Firebase.RTDB.setString(&fbdo, "/beds/bed3/status", getStatus(bed3));
+
+    Firebase.RTDB.setFloat(&fbdo, "/beds/bed4/weight", bed4);
+    Firebase.RTDB.setString(&fbdo, "/beds/bed4/status", getStatus(bed4));
+
+    Serial.println("Simulated beds updated: bed2=" + String(bed2) +
+                    " bed3=" + String(bed3) + " bed4=" + String(bed4));
+  }
+}
+
+void loop() {
+  if (scale.is_ready()) {
+    float weight = scale.get_units(10);
+    String status = getStatus(weight);
+
+    Serial.print("Bed1 Weight: ");
+    Serial.print(weight, 2);
+    Serial.println(" g");
+
+    if (status == "LOW") {
+      myServo.write(150);
+    } else {
+      myServo.write(0);
+    }
+
+    if (Firebase.ready()) {
+      bool weightOK = Firebase.RTDB.setFloat(&fbdo, "/beds/bed1/weight", weight);
+      bool statusOK = Firebase.RTDB.setString(&fbdo, "/beds/bed1/status", status);
+
+      if (weightOK && statusOK) {
+        Serial.println("✅ Bed1 sent: " + String(weight) + "g | " + status);
+      } else {
+        Serial.println("❌ Firebase failed: " + fbdo.errorReason());
+      }
+    } else {
+      Serial.println("⏳ Firebase not ready, skipping this cycle");
+    }
+  }
+
+  updateSimulatedBeds();
+
+  delay(2000);
+}
