@@ -27,7 +27,6 @@ iv-monitoring-alert-system/
 ├── firmware/
 │   └── src/                # C++ Arduino source code (main.ino)
 ├── hardware/
-│   ├── pcb/                # PCB design files & Gerber outputs
 │   └── schematics/         # Circuit connection diagrams
 ├── dashboard/              # Frontend or monitoring UI configuration
 ├── docs/                   # Datasheets, images, and project reports
