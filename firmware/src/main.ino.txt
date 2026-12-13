@@ -9,15 +9,15 @@
 #define SCK_PIN 5
 #define SERVO_PIN 18
 
-// ---- WiFi ----
-const char* ssid = "Prachis OnePlus Nord 5";
-const char* password = "PRACHI324";
+// ---- WiFi Credentials (Replace with your own) ----
+const char* ssid = "YOUR_WIFI_SSID";
+const char* password = "YOUR_WIFI_PASSWORD";
 
-// ---- Firebase ----
-#define API_KEY "AIzaSyCip-G2Z5-iIv6TUDrWBdB3KuA_EllgU0U"
-#define DATABASE_URL "https://iv-monitoring-system-8b93c-default-rtdb.firebaseio.com"
-#define USER_EMAIL "mandlikprachi99@gmail.com"
-#define USER_PASSWORD "MangeshMandlik"
+// ---- Firebase Configuration (Replace with your own) ----
+#define API_KEY "YOUR_FIREBASE_WEB_API_KEY"
+#define DATABASE_URL "https://your-project-id-default-rtdb.firebaseio.com"
+#define USER_EMAIL "YOUR_FIREBASE_AUTH_EMAIL"
+#define USER_PASSWORD "YOUR_FIREBASE_AUTH_PASSWORD"
 
 FirebaseData fbdo;
 FirebaseAuth auth;
@@ -26,7 +26,7 @@ FirebaseConfig config;
 // ---- Load cell + servo (Bed 1 - REAL) ----
 Servo myServo;
 HX711 scale;
-float calibrationFactor = 186;
+float calibrationFactor = 186.0;
 float thresholdWeight = 10.0; // grams
 
 // ---- Simulated beds 2-4 ----
@@ -38,7 +38,7 @@ void setup() {
   delay(1000);
 
   // ---- STEP 1: WiFi first ----
-  Serial.println("Connecting to hotspot: " + String(ssid));
+  Serial.println("Connecting to WiFi: " + String(ssid));
   WiFi.begin(ssid, password);
 
   int attempts = 0;
@@ -49,10 +49,10 @@ void setup() {
   }
 
   if (WiFi.status() == WL_CONNECTED) {
-    Serial.println("\n✅ WiFi connected!");
+    Serial.println("\nWiFi connected!");
     Serial.println(WiFi.localIP());
   } else {
-    Serial.println("\n❌ WiFi FAILED. Status code: " + String(WiFi.status()));
+    Serial.println("\nWiFi FAILED. Status code: " + String(WiFi.status()));
     return;
   }
 
@@ -102,7 +102,7 @@ void updateSimulatedBeds() {
     Firebase.RTDB.setString(&fbdo, "/beds/bed4/status", getStatus(bed4));
 
     Serial.println("Simulated beds updated: bed2=" + String(bed2) +
-                    " bed3=" + String(bed3) + " bed4=" + String(bed4));
+                   " bed3=" + String(bed3) + " bed4=" + String(bed4));
   }
 }
 
@@ -126,12 +126,12 @@ void loop() {
       bool statusOK = Firebase.RTDB.setString(&fbdo, "/beds/bed1/status", status);
 
       if (weightOK && statusOK) {
-        Serial.println("✅ Bed1 sent: " + String(weight) + "g | " + status);
+        Serial.println("Bed1 sent: " + String(weight) + "g | " + status);
       } else {
-        Serial.println("❌ Firebase failed: " + fbdo.errorReason());
+        Serial.println("Firebase failed: " + fbdo.errorReason());
       }
     } else {
-      Serial.println("⏳ Firebase not ready, skipping this cycle");
+      Serial.println("Firebase not ready, skipping this cycle");
     }
   }
 
