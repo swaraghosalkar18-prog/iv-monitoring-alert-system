@@ -1,0 +1,585 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>IV Monitoring — Nurse Station</title>
+<style>
+  :root {
+    --navy: #1F3864;
+    --ink: #1e293b;
+    --muted: #64748b;
+    --page: #eef1f5;
+    --panel: #ffffff;
+    --line: #d9dee6;
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    font-family: system-ui, -apple-system, "Segoe UI", Roboto, Arial, sans-serif;
+    background: var(--page);
+    color: var(--ink);
+  }
+  header {
+    background: var(--navy);
+    color: #fff;
+    padding: 14px 24px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    flex-wrap: wrap;
+    gap: 12px;
+  }
+  header h1 { margin: 0; font-size: 22px; font-weight: 600; }
+  header .sub { font-size: 12px; opacity: .8; margin-top: 2px; }
+  .head-right { display: flex; align-items: center; gap: 16px; flex-wrap: wrap; }
+  .conn { font-size: 13px; display: flex; align-items: center; gap: 6px; }
+  .dot { width: 10px; height: 10px; border-radius: 50%; background: #94a3b8; display: inline-block; }
+  .dot.on { background: #4ade80; }
+  .dot.off { background: #f87171; }
+  #clock { font-variant-numeric: tabular-nums; font-size: 15px; }
+  button { font: inherit; cursor: pointer; }
+  #soundBtn {
+    background: rgba(255,255,255,.12);
+    color: #fff;
+    border: 1px solid rgba(255,255,255,.35);
+    border-radius: 8px;
+    padding: 6px 12px;
+    font-size: 13px;
+  }
+  #soundBtn:hover { background: rgba(255,255,255,.22); }
+
+  main { padding: 20px 24px 40px; max-width: 1400px; margin: 0 auto; }
+
+  /* Summary chips */
+  .summary { display: flex; flex-wrap: wrap; gap: 10px; margin-bottom: 18px; }
+  .chip {
+    background: var(--panel);
+    border: 1px solid var(--line);
+    border-radius: 999px;
+    padding: 6px 14px;
+    font-size: 14px;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+  }
+  .chip b { font-size: 16px; font-variant-numeric: tabular-nums; }
+  .chip i { width: 10px; height: 10px; border-radius: 50%; display: inline-block; }
+  .chip.attn { border-color: #c0392b; background: #fdecea; }
+  .chip.attn.zero { border-color: var(--line); background: var(--panel); }
+
+  /* Bed grid */
+  .grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(250px, 1fr));
+    gap: 16px;
+  }
+  .card {
+    background: var(--panel);
+    border: 3px solid var(--line);
+    border-radius: 16px;
+    padding: 16px 18px 14px;
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+    transition: background-color .3s, border-color .3s;
+  }
+  .card-head { display: flex; align-items: center; gap: 8px; }
+  .bedname { font-size: 19px; font-weight: 700; }
+  .badge {
+    font-size: 10px; font-weight: 700; letter-spacing: .06em;
+    padding: 2px 7px; border-radius: 6px;
+    background: #e2e8f0; color: #475569;
+  }
+  .pill {
+    margin-left: auto;
+    color: #fff;
+    font-size: 13px; font-weight: 700; letter-spacing: .05em;
+    padding: 4px 12px; border-radius: 999px;
+    background: #64748b;
+  }
+  .banner {
+    font-size: 14px; font-weight: 600;
+    padding: 8px 10px; border-radius: 8px;
+    min-height: 36px;
+    display: flex; align-items: center;
+    background: rgba(255,255,255,.7);
+  }
+  .weight { font-size: 46px; font-weight: 700; line-height: 1; font-variant-numeric: tabular-nums; }
+  .weight small { font-size: 18px; font-weight: 500; color: var(--muted); margin-left: 4px; }
+  .bar { height: 12px; background: #e2e8f0; border-radius: 999px; overflow: hidden; }
+  .fill { height: 100%; width: 0; border-radius: 999px; background: #1e8e4e; transition: width .4s, background-color .3s; }
+  .barlabel { display: flex; justify-content: space-between; font-size: 12px; color: var(--muted); margin-top: -4px; }
+  .stats { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+  .stats div { background: rgba(255,255,255,.65); border-radius: 8px; padding: 6px 10px; }
+  .stats label { display: block; font-size: 11px; text-transform: uppercase; letter-spacing: .05em; color: var(--muted); }
+  .stats b { font-size: 17px; font-variant-numeric: tabular-nums; }
+  .actions { display: flex; gap: 8px; margin-top: 2px; min-height: 34px; align-items: center; }
+  .actions button {
+    border-radius: 8px; padding: 7px 12px; font-size: 13px; font-weight: 600;
+    border: 1px solid var(--navy); background: var(--navy); color: #fff;
+  }
+  .actions button.ghost { background: #fff; color: var(--navy); }
+  .actions button:hover { filter: brightness(1.1); }
+  .ackdone { font-size: 13px; color: #166534; font-weight: 600; }
+
+  /* State styles */
+  .s-normal    { border-color: #1e8e4e; background: #eaf7ef; }
+  .s-normal .pill { background: #1e8e4e; }
+  .s-low       { border-color: #d97706; background: #fff4e0; }
+  .s-low .pill { background: #b45309; }
+  .s-low .fill { background: #d97706; }
+  .s-completed { border-color: #c0392b; background: #fdecea; }
+  .s-completed .pill { background: #b02a1e; }
+  .s-completed .fill { background: #c0392b; }
+  .s-vacant    { border-color: #94a3b8; background: #f1f5f9; }
+  .s-vacant .pill { background: #64748b; }
+  .s-vacant .weight, .s-vacant .stats b { color: #94a3b8; }
+  .s-offline, .s-nodata {
+    border-color: #475569; border-style: dashed;
+    background: repeating-linear-gradient(135deg, #f1f5f9, #f1f5f9 10px, #e7ecf2 10px, #e7ecf2 20px);
+  }
+  .s-offline .pill, .s-nodata .pill { background: #334155; }
+  .s-offline .weight, .s-nodata .weight { color: #94a3b8; }
+
+  .alerting { animation: pulse 1.4s ease-in-out infinite; }
+  @keyframes pulse {
+    0%, 100% { box-shadow: 0 0 0 0 rgba(192,57,43,.0); }
+    50%      { box-shadow: 0 0 0 7px rgba(192,57,43,.28); }
+  }
+  .acked { opacity: .85; }
+  @media (prefers-reduced-motion: reduce) { .alerting { animation: none; } }
+
+  /* Lower panels */
+  .lower { display: grid; grid-template-columns: 1.2fr 1fr; gap: 16px; margin-top: 20px; }
+  @media (max-width: 900px) { .lower { grid-template-columns: 1fr; } }
+  .panel { background: var(--panel); border: 1px solid var(--line); border-radius: 16px; padding: 16px 18px; }
+  .panel h2 { margin: 0 0 10px; font-size: 16px; }
+  .tabs { display: flex; gap: 6px; margin-bottom: 10px; flex-wrap: wrap; }
+  .tabs button {
+    border: 1px solid var(--line); background: #fff; border-radius: 8px;
+    padding: 5px 12px; font-size: 13px; color: var(--ink);
+  }
+  .tabs button.active { background: var(--navy); color: #fff; border-color: var(--navy); }
+  .chartbox { position: relative; height: 260px; }
+  .logwrap { max-height: 312px; overflow-y: auto; }
+  table { width: 100%; border-collapse: collapse; font-size: 13px; }
+  th { text-align: left; font-size: 11px; text-transform: uppercase; letter-spacing: .05em; color: var(--muted); padding: 4px 6px; position: sticky; top: 0; background: #fff; }
+  td { padding: 6px; border-top: 1px solid #eef1f5; vertical-align: top; }
+  td.t { white-space: nowrap; color: var(--muted); font-variant-numeric: tabular-nums; }
+  .empty { color: var(--muted); font-size: 13px; padding: 8px 0; }
+
+  footer { margin-top: 18px; font-size: 12px; color: var(--muted); }
+</style>
+</head>
+<body>
+
+<header>
+  <div>
+    <h1>IV Monitoring — Nurse Station</h1>
+    <div class="sub">Hospital Ward · CEP-3 prototype</div>
+  </div>
+  <div class="head-right">
+    <span class="conn"><span class="dot" id="connDot"></span><span id="connText">Connecting…</span></span>
+    <span id="clock">--:--:--</span>
+    <button id="soundBtn" aria-label="Toggle alert sound">🔇 Sound off</button>
+  </div>
+</header>
+
+<main>
+  <div class="summary" id="summary"></div>
+  <div class="grid" id="grid"></div>
+
+  <div class="lower">
+    <section class="panel">
+      <h2>Weight trend <span style="font-weight:400;color:var(--muted);font-size:12px">(since this page was opened)</span></h2>
+      <div class="tabs" id="chartTabs"></div>
+      <div class="chartbox"><canvas id="trend"></canvas></div>
+    </section>
+    <section class="panel">
+      <h2>Event log</h2>
+      <div class="logwrap">
+        <table>
+          <thead><tr><th>Time</th><th>Bed</th><th>Event</th></tr></thead>
+          <tbody id="logBody"><tr><td colspan="3" class="empty">No events yet.</td></tr></tbody>
+        </table>
+      </div>
+    </section>
+  </div>
+
+  <footer>
+    SIM = simulated bed (demo data). A bed shows OFFLINE if no update has arrived for 12 seconds.
+    Events are recorded by this page, so keep one dashboard open during the demo.
+  </footer>
+</main>
+
+<script src="https://www.gstatic.com/firebasejs/9.23.0/firebase-app-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/9.23.0/firebase-database-compat.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.min.js"></script>
+
+<script>
+  // ---------- Firebase (Replace with your own project config) ----------
+  const firebaseConfig = {
+    apiKey: "YOUR_FIREBASE_WEB_API_KEY",
+    databaseURL: "https://your-project-id-default-rtdb.firebaseio.com"
+  };
+  firebase.initializeApp(firebaseConfig);
+  const db = firebase.database();
+  const TS = firebase.database.ServerValue.TIMESTAMP;
+
+  // ---------- Settings (match the firmware) ----------
+  const BEDS = ["bed1", "bed2", "bed3", "bed4"];
+  const LABEL = { bed1: "Bed 1", bed2: "Bed 2", bed3: "Bed 3", bed4: "Bed 4" };
+  const STALE_MS = 12000;      // no update for this long = OFFLINE
+  const EMPTY_WEIGHT = 30;     // g  (LOW level)
+  const CLAMP_WEIGHT = 20;     // g
+  const HISTORY_MAX = 450;     // ~15 min at 2 s
+  const REMIND_MS = 15000;     // repeat the beep while an alert is unacknowledged
+
+  // ---------- State ----------
+  const state = {};
+  BEDS.forEach(b => state[b] = { data: null, el: null, history: [], lastSeenPushed: 0,
+                                 prevEff: undefined, lastLive: undefined, prevStall: undefined });
+  let serverOffset = 0;
+  const serverNow = () => Date.now() + serverOffset;
+  db.ref(".info/serverTimeOffset").on("value", s => { serverOffset = s.val() || 0; });
+  db.ref(".info/connected").on("value", s => {
+    const on = !!s.val();
+    document.getElementById("connDot").className = "dot " + (on ? "on" : "off");
+    document.getElementById("connText").textContent = on ? "Database connected" : "Database disconnected";
+  });
+
+  // ---------- Helpers ----------
+  const $ = id => document.getElementById(id);
+  const fmtClock = ms => new Date(ms).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit", second: "2-digit" });
+
+  function fmtTimeLeft(min) {
+    if (min === undefined || min === null || min < 0) return "—";
+    if (min < 1) return "< 1 min";
+    if (min < 60) return "~" + Math.round(min) + " min";
+    return "~" + Math.floor(min / 60) + " h " + Math.round(min % 60) + " min";
+  }
+  function fmtAgo(ms) {
+    const s = Math.max(0, Math.round(ms / 1000));
+    if (s < 60) return s + " s ago";
+    if (s < 3600) return Math.floor(s / 60) + " min ago";
+    return Math.floor(s / 3600) + " h ago";
+  }
+
+  function effectiveStatus(b) {
+    const d = b.data;
+    if (!d) return "NODATA";
+    if (!d.lastSeen || serverNow() - d.lastSeen > STALE_MS) return "OFFLINE";
+    return d.status || "NORMAL";
+  }
+  const isStalled = (d, eff) => !!(d && d.flowStalled && eff === "NORMAL");
+  const alertKey = (eff, stalled) => eff + (stalled ? "+STALL" : "");
+  const needsAttention = (eff, stalled) =>
+    eff === "COMPLETED" || eff === "LOW" || eff === "OFFLINE" || stalled;
+
+  function priority(eff, stalled, acked) {
+    let p;
+    if (eff === "COMPLETED") p = 0;
+    else if (eff === "LOW") p = 1;
+    else if (eff === "OFFLINE") p = 2;
+    else if (stalled) p = 3;
+    else if (eff === "NORMAL") p = 5;
+    else if (eff === "VACANT") p = 6;
+    else p = 7;
+    if (acked && p < 4) p += 3.5;       // acknowledged alerts drop down the list
+    return Math.round(p * 10);
+  }
+
+  // ---------- Build cards once ----------
+  const grid = $("grid");
+  BEDS.forEach(bed => {
+    const el = document.createElement("div");
+    el.className = "card s-nodata";
+    el.innerHTML = `
+      <div class="card-head">
+        <span class="bedname">${LABEL[bed]}</span>
+        <span class="badge" id="badge-${bed}" hidden>SIM</span>
+        <span class="pill" id="pill-${bed}">NO DATA</span>
+      </div>
+      <div class="banner" id="banner-${bed}">Waiting for data…</div>
+      <div class="weight"><span id="w-${bed}">--</span><small>g</small></div>
+      <div>
+        <div class="bar"><div class="fill" id="bar-${bed}"></div></div>
+      </div>
+      <div class="barlabel"><span id="pct-${bed}">Bag level --</span><span id="seen-${bed}"></span></div>
+      <div class="stats">
+        <div><label>Flow rate</label><b id="flow-${bed}">—</b></div>
+        <div><label>Time left</label><b id="time-${bed}">—</b></div>
+      </div>
+      <div class="actions">
+        <button id="ack-${bed}" hidden>Acknowledge</button>
+        <span class="ackdone" id="ackdone-${bed}" hidden></span>
+        <button class="ghost" id="reset-${bed}" hidden>Reset bag</button>
+      </div>`;
+    grid.appendChild(el);
+    state[bed].el = el;
+    $("ack-" + bed).addEventListener("click", () => acknowledge(bed));
+    $("reset-" + bed).addEventListener("click", () => resetBag(bed));
+  });
+
+  // ---------- Actions ----------
+  function logEvent(bed, msg) {
+    db.ref("events").push({ t: TS, bed: bed, msg: msg });
+  }
+
+  function acknowledge(bed) {
+    const b = state[bed];
+    const eff = effectiveStatus(b);
+    const key = alertKey(eff, isStalled(b.data, eff));
+    db.ref("beds/" + bed + "/ack").set({ key: key, at: TS });
+    logEvent(bed, "Alert acknowledged (" + key.replace("+", " + ").toLowerCase() + ")");
+  }
+
+  function resetBag(bed) {
+    if (!confirm("Start tracking a NEW bag on " + LABEL[bed] + "?\nUse this only after a new bag has been hung.")) return;
+    db.ref("commands/" + bed).set({ action: "reset", seq: Math.floor(Date.now() / 1000) });
+    logEvent(bed, "Reset bag requested from dashboard");
+  }
+
+  // ---------- Sound ----------
+  let audioCtx = null, soundOn = false, lastBeep = 0;
+  function tone(freq, start, dur) {
+    const o = audioCtx.createOscillator(), g = audioCtx.createGain();
+    o.type = "sine"; o.frequency.value = freq;
+    g.gain.setValueAtTime(0.0001, audioCtx.currentTime + start);
+    g.gain.exponentialRampToValueAtTime(0.2, audioCtx.currentTime + start + 0.02);
+    g.gain.exponentialRampToValueAtTime(0.0001, audioCtx.currentTime + start + dur);
+    o.connect(g); g.connect(audioCtx.destination);
+    o.start(audioCtx.currentTime + start); o.stop(audioCtx.currentTime + start + dur + 0.05);
+  }
+  function beep() {
+    if (!soundOn || !audioCtx) return;
+    tone(880, 0, 0.2); tone(660, 0.25, 0.25);
+  }
+  $("soundBtn").addEventListener("click", () => {
+    if (!audioCtx) audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+    if (audioCtx.state === "suspended") audioCtx.resume();
+    soundOn = !soundOn;
+    $("soundBtn").textContent = soundOn ? "🔔 Sound on" : "🔇 Sound off";
+    if (soundOn) beep();
+  });
+
+  // ---------- Event detection (status transitions) ----------
+  function detectTransitions(bed) {
+    const b = state[bed], d = b.data;
+    const eff = effectiveStatus(b);
+    const stalled = isStalled(d, eff);
+    const sim = !!(d && d.sim);
+
+    if (eff === "NODATA") return;
+    if (b.prevEff === undefined) {            // first look: record, don't log
+      b.prevEff = eff; b.prevStall = stalled;
+      if (eff !== "OFFLINE") b.lastLive = eff;
+      return;
+    }
+
+    if (eff === "OFFLINE" && b.prevEff !== "OFFLINE") {
+      logEvent(bed, "Device offline — no data received");
+    } else if (eff !== "OFFLINE") {
+      if (b.prevEff === "OFFLINE") logEvent(bed, "Device back online");
+      if (b.lastLive && eff !== b.lastLive) {
+        const from = b.lastLive;
+        let msg = null;
+        if (eff === "LOW") msg = from === "VACANT" ? "New bag hung (low level)"
+            : "IV bag LOW" + (sim ? "" : " — clamp engaged");
+        else if (eff === "COMPLETED") msg = "IV completed — replace bag";
+        else if (eff === "VACANT") msg = (d && d.removedEarly)
+            ? "⚠ Bag removed before completion — bed vacant"
+            : "Bag removed — bed vacant";
+        else if (eff === "NORMAL" && from === "VACANT") msg = "New bag hung — monitoring started";
+        else if (eff === "NORMAL") msg = "Bag replaced — back to normal";
+        if (msg) logEvent(bed, msg);
+      }
+      b.lastLive = eff;
+    }
+    if (stalled !== b.prevStall && eff !== "OFFLINE") {
+      logEvent(bed, stalled ? "Flow stopped — check tube" : "Flow resumed");
+    }
+    b.prevEff = eff; b.prevStall = stalled;
+  }
+
+  // ---------- Render ----------
+  const PILL = { NORMAL: "NORMAL", LOW: "LOW", COMPLETED: "COMPLETED", VACANT: "VACANT",
+                 OFFLINE: "OFFLINE", NODATA: "NO DATA" };
+
+  function renderCard(bed) {
+    const b = state[bed], d = b.data, el = b.el;
+    const eff = effectiveStatus(b);
+    const stalled = isStalled(d, eff);
+    const attn = needsAttention(eff, stalled);
+    const key = alertKey(eff, stalled);
+    const acked = !!(d && d.ack && d.ack.key === key);
+    const sim = !!(d && d.sim);
+    b.attn = attn; b.acked = acked;
+
+    el.className = "card s-" + eff.toLowerCase() +
+      (attn && !acked ? " alerting" : "") + (acked ? " acked" : "");
+    el.style.order = priority(eff, stalled, acked);
+
+    $("badge-" + bed).hidden = !sim;
+    $("pill-" + bed).textContent = stalled ? "FLOW STOPPED" : PILL[eff];
+
+    // Banner text
+    let banner = "";
+    if (eff === "NODATA") banner = "Waiting for data…";
+    else if (eff === "OFFLINE") banner = d && d.lastSeen
+      ? "No data for " + Math.round((serverNow() - d.lastSeen) / 1000) + " s — check device / Wi-Fi"
+      : "No heartbeat from device";
+    else if (eff === "COMPLETED") banner = "IV complete — replace bag";
+    else if (eff === "LOW") banner = sim ? "IV low — replace soon" : "IV low — clamp engaged";
+    else if (eff === "VACANT") banner = d && d.removedEarly
+      ? "⚠ Bag removed before completion"
+      : "Bed available — no IV hung";
+    else if (stalled) banner = "Flow stopped — check tube";
+    else banner = "Infusion running normally";
+    $("banner-" + bed).textContent = banner;
+
+    // Numbers
+    const w = d && typeof d.weight === "number" ? d.weight : null;
+    $("w-" + bed).textContent = w === null ? "--" : Math.max(w, 0).toFixed(1);
+    const pct = d && typeof d.bagPct === "number" ? Math.max(0, Math.min(100, d.bagPct)) : null;
+    $("bar-" + bed).style.width = (pct === null ? 0 : pct) + "%";
+    $("pct-" + bed).textContent = "Bag level " + (pct === null ? "--" : Math.round(pct) + "%");
+    $("seen-" + bed).textContent = d && d.lastSeen ? "updated " + fmtAgo(serverNow() - d.lastSeen) : "";
+
+    const idle = eff === "VACANT" || eff === "OFFLINE" || eff === "NODATA";
+    const flow = d && typeof d.flowRate === "number" ? d.flowRate : 0;
+    let tl = d ? d.timeRemainingMin : undefined;
+    // Firmware sends time left = -1 while a new bag is settling / data is being collected
+    const calculating = (eff === "NORMAL" || eff === "LOW") && !stalled &&
+                        (tl === undefined || tl < 0);
+    $("flow-" + bed).textContent = calculating ? "Calculating…"
+        : ((idle || flow <= 0) ? "—" : flow.toFixed(1) + " g/min");
+    $("time-" + bed).textContent = eff === "COMPLETED" ? "0 min"
+        : (calculating ? "Calculating…" : (idle ? "—" : fmtTimeLeft(tl)));
+
+    // Buttons
+    const ackBtn = $("ack-" + bed), ackDone = $("ackdone-" + bed), resetBtn = $("reset-" + bed);
+    ackBtn.hidden = !(attn && !acked);
+    ackDone.hidden = !acked;
+    if (acked && d.ack.at) ackDone.textContent = "✓ Acknowledged " + fmtClock(d.ack.at);
+    resetBtn.hidden = sim || eff === "NODATA";     // only the real bed can be reset
+  }
+
+  function renderSummary() {
+    const counts = { NORMAL: 0, LOW: 0, COMPLETED: 0, VACANT: 0, OFFLINE: 0 };
+    let attention = 0;
+    BEDS.forEach(bed => {
+      const b = state[bed];
+      const eff = effectiveStatus(b);
+      if (counts[eff] !== undefined) counts[eff]++;
+      if (b.attn && !b.acked) attention++;
+    });
+    const chip = (color, label, n) =>
+      `<div class="chip"><i style="background:${color}"></i>${label} <b>${n}</b></div>`;
+    $("summary").innerHTML =
+      `<div class="chip attn ${attention ? "" : "zero"}">Need attention <b>${attention}</b></div>` +
+      chip("#1e8e4e", "Normal", counts.NORMAL) +
+      chip("#d97706", "Low", counts.LOW) +
+      chip("#c0392b", "Completed", counts.COMPLETED) +
+      chip("#94a3b8", "Vacant", counts.VACANT) +
+      chip("#334155", "Offline", counts.OFFLINE);
+  }
+
+  function refresh() {
+    BEDS.forEach(bed => { detectTransitions(bed); renderCard(bed); });
+    renderSummary();
+    $("clock").textContent = fmtClock(Date.now());
+
+    // Reminder beep while any alert is unacknowledged
+    const pending = BEDS.some(bed => state[bed].attn && !state[bed].acked);
+    if (pending && Date.now() - lastBeep > REMIND_MS) { lastBeep = Date.now(); beep(); }
+    if (!pending) lastBeep = 0;
+  }
+
+  // ---------- Live data ----------
+  db.ref("beds").on("value", snap => {
+    const all = snap.val() || {};
+    BEDS.forEach(bed => {
+      const b = state[bed];
+      b.data = all[bed] || null;
+      const d = b.data;
+      if (d && d.lastSeen && d.lastSeen !== b.lastSeenPushed && typeof d.weight === "number") {
+        b.lastSeenPushed = d.lastSeen;
+        b.history.push({ t: fmtClock(Date.now()), w: d.weight });
+        if (b.history.length > HISTORY_MAX) b.history.shift();
+        if (bed === selectedBed) updateChart();
+      }
+    });
+    refresh();
+  });
+  setInterval(refresh, 1000);
+
+  // ---------- Event log ----------
+  db.ref("events").limitToLast(40).on("value", snap => {
+    const rows = [];
+    snap.forEach(c => rows.push(c.val()));
+    rows.reverse();
+    const body = $("logBody");
+    if (!rows.length) { body.innerHTML = '<tr><td colspan="3" class="empty">No events yet.</td></tr>'; return; }
+    const today = new Date().toDateString();
+    body.innerHTML = rows.map(r => {
+      const dt = new Date(r.t || Date.now());
+      const when = (dt.toDateString() === today ? "" : dt.toLocaleDateString([], { day: "2-digit", month: "short" }) + " ") + fmtClock(dt.getTime());
+      const bedName = LABEL[r.bed] || r.bed;
+      const msg = String(r.msg).replace(/[&<>]/g, ch => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;" }[ch]));
+      return `<tr><td class="t">${when}</td><td>${bedName}</td><td>${msg}</td></tr>`;
+    }).join("");
+  });
+
+  // ---------- Trend chart ----------
+  let selectedBed = "bed1";
+  const tabs = $("chartTabs");
+  BEDS.forEach(bed => {
+    const btn = document.createElement("button");
+    btn.textContent = LABEL[bed];
+    btn.className = bed === selectedBed ? "active" : "";
+    btn.addEventListener("click", () => {
+      selectedBed = bed;
+      [...tabs.children].forEach(c => c.classList.toggle("active", c === btn));
+      updateChart();
+    });
+    tabs.appendChild(btn);
+  });
+
+  const chart = new Chart($("trend"), {
+    type: "line",
+    data: {
+      labels: [],
+      datasets: [
+        { label: "Weight (g)", data: [], borderColor: "#1F3864", backgroundColor: "rgba(31,56,100,.08)",
+          fill: true, tension: .25, pointRadius: 0, borderWidth: 2 },
+        { label: "Clamp (" + CLAMP_WEIGHT + " g)", data: [], borderColor: "#d97706",
+          borderDash: [6, 4], pointRadius: 0, borderWidth: 1.5 },
+        { label: "Low warning (" + EMPTY_WEIGHT + " g)", data: [], borderColor: "#c0392b",
+          borderDash: [6, 4], pointRadius: 0, borderWidth: 1.5 }
+      ]
+    },
+    options: {
+      animation: false, responsive: true, maintainAspectRatio: false,
+      scales: {
+        x: { ticks: { maxTicksLimit: 6, autoSkip: true } },
+        y: { beginAtZero: true, title: { display: true, text: "grams" } }
+      },
+      plugins: { legend: { position: "bottom", labels: { boxWidth: 14 } } }
+    }
+  });
+
+  function updateChart() {
+    const h = state[selectedBed].history;
+    chart.data.labels = h.map(p => p.t);
+    chart.data.datasets[0].data = h.map(p => p.w);
+    chart.data.datasets[1].data = h.map(() => CLAMP_WEIGHT);
+    chart.data.datasets[2].data = h.map(() => EMPTY_WEIGHT);
+    chart.update("none");
+  }
+
+  refresh();
+</script>
+</body>
+</html>
